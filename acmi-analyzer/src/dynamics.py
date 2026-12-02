@@ -28,7 +28,15 @@ G = 9.80665
 M_DELTA = 0.5
 
 
-def derivative(t, state, control):
+def forces_moments(t, state, control):
+    """Силы (в связанной СК) и моменты для текущего состояния.
+
+    Вынесено из derivative(), чтобы ту же физику мог использовать внешний
+    интегратор (c4dynamics). Возвращает:
+      Fx, Fy, Fz — силы в связанной СК (z вниз),
+      L_aero, M_aero, N_aero — моменты,
+      m_dot — расход массы.
+    """
     x, y, z, u, v, w, phi, theta, psi, p, q, r, m = state
     dp, dq, dr = control
 
@@ -71,6 +79,19 @@ def derivative(t, state, control):
     M_aero = q_bar * S_drag * L_ref * (Mya*alpha + Myw*q_hat + M_DELTA*dq)
     N_aero = q_bar * S_drag * L_ref * (Mya*beta + Myw*r_hat + M_DELTA*dr)
 
+    m_dot = 0.0
+    t_burn = _cfg['propulsion']['work_time_s']
+    if 0 <= t < t_burn and m > _cfg['mass']['empty_kg'] + 0.01:
+        m_dot = -_cfg['mass']['fuel_kg'] / t_burn
+
+    return Fx, Fy, Fz, L_aero, M_aero, N_aero, m_dot
+
+
+def derivative(t, state, control):
+    x, y, z, u, v, w, phi, theta, psi, p, q, r, m = state
+
+    Fx, Fy, Fz, L_aero, M_aero, N_aero, m_dot = forces_moments(t, state, control)
+
     gx = -G*math.sin(theta)
     gy =  G*math.sin(phi)*math.cos(theta)
     gz =  G*math.cos(phi)*math.cos(theta)
@@ -99,11 +120,6 @@ def derivative(t, state, control):
     vx = u*ct*cy_ + v*(sp*st*cy_ - cp*sy_) + w*(cp*st*cy_ + sp*sy_)
     vy = u*ct*sy_ + v*(sp*st*sy_ + cp*cy_) + w*(cp*st*sy_ - sp*cy_)
     vz = u*st     - v*(sp*ct)              - w*(cp*ct)
-
-    m_dot = 0.0
-    t_burn = _cfg['propulsion']['work_time_s']
-    if 0 <= t < t_burn and m > _cfg['mass']['empty_kg'] + 0.01:
-        m_dot = -_cfg['mass']['fuel_kg'] / t_burn
 
     return [vx, vy, vz, u_dot, v_dot, w_dot, phi_dot, theta_dot, psi_dot,
             p_dot, q_dot, r_dot, m_dot]

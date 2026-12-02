@@ -4,11 +4,13 @@
 Модель 1 — аэродинамика и тяга из датамайна, автопилот с калибровочным усилением
            (иначе KA_SCALE=0.01 и ракета вообще не управляется).
 Модель 2 — полностью калиброванные параметры (передаются флагами).
+Модель 3 (флаг --c4d) — та же калибровка, но состояние и интегратор из
+           библиотеки c4dynamics (src/c4d_model.py). Считается дольше: шаг 0.002 с.
 
 Запускать из каталога src/:
   python ../tools/plot_models.py --real track_301.csv --s-lift 0.508 \
       --m-delta 1.542 --ka-scale 0.145 --cd-scale 0.563 --thrust 22175 \
-      --loft-factor 3.626 --plot ../plots/11_two_models.png
+      --loft-factor 3.626 --c4d --plot ../plots/12_two_models_c4d.png
 """
 import argparse
 import io
@@ -36,6 +38,14 @@ def run_case(**overrides):
     return pd.read_csv('sim_plot.csv')
 
 
+def run_case_c4d(**overrides):
+    import c4d_model
+    with redirect_stdout(io.StringIO()):
+        c4d_model.run(dt=0.002, t_max=150.0, case=CASE,
+                      out_csv='c4d_plot.csv', **overrides)
+    return pd.read_csv('c4d_plot.csv')
+
+
 def real_track(path):
     df = pd.read_csv(path)
     dt = df['t'].diff().fillna(0.0)
@@ -49,6 +59,12 @@ def rmse(a, b):
     return float(np.sqrt(np.mean((a - b) ** 2)))
 
 
+def interp_curves(sim):
+    """t/H/V/x из лога симуляции, приведённые к отсчётам трека."""
+    return dict(t=sim['t'].values, H=sim['z'].values,
+                V=sim['V'].values, x=sim['x'].values)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--real', required=True)
@@ -58,26 +74,36 @@ def main():
     ap.add_argument('--cd-scale', type=float, default=None)
     ap.add_argument('--thrust', type=float, default=None)
     ap.add_argument('--loft-factor', type=float, default=None)
+    ap.add_argument('--c4d', action='store_true',
+                    help='добавить кривую c4dynamics (третья модель)')
     ap.add_argument('--plot', default='../plots/11_two_models.png')
     args = ap.parse_args()
 
-    real = real_track(args.real)
-    sim_dm = run_case(ka_scale=args.ka_scale).to_dict('list')
-    sim_cal = run_case(s_lift=args.s_lift, m_delta=args.m_delta,
-                       ka_scale=args.ka_scale, cd_scale=args.cd_scale,
-                       thrust_n=args.thrust, loft_factor=args.loft_factor).to_dict('list')
+    cal = dict(s_lift=args.s_lift, m_delta=args.m_delta,
+               ka_scale=args.ka_scale, cd_scale=args.cd_scale,
+               thrust_n=args.thrust, loft_factor=args.loft_factor)
 
+    real = real_track(args.real)
     t = real['t'].values
+
+    sims = [('датамайн + автопилот', run_case(ka_scale=args.ka_scale)),
+            ('калибровка', run_case(**cal))]
+    if args.c4d:
+        sims.append(('c4dynamics', run_case_c4d(**cal)))
+
     curves = {}
-    for name, sim in (('датамайн + автопилот', sim_dm), ('калибровка', sim_cal)):
+    for name, sim in sims:
+        s = interp_curves(sim)
         curves[name] = dict(
-            H=np.interp(t, sim['t'], sim['z'], left=sim['z'][0], right=sim['z'][-1]),
-            V=np.interp(t, sim['t'], sim['V'], left=sim['V'][0], right=sim['V'][-1]),
-            x=np.interp(t, sim['t'], sim['x'], left=0.0, right=sim['x'][-1]),
+            H=np.interp(t, s['t'], s['H'], left=s['H'][0], right=s['H'][-1]),
+            V=np.interp(t, s['t'], s['V'], left=s['V'][0], right=s['V'][-1]),
+            x=np.interp(t, s['t'], s['x'], left=0.0, right=s['x'][-1]),
         )
 
     fig, axes = plt.subplots(1, 3, figsize=(17, 4.6))
-    style = {'датамайн + автопилот': ('#9aa0a6', '-.'), 'калибровка': ('#1a73e8', '-')}
+    style = {'датамайн + автопилот': ('#9aa0a6', '-.'),
+             'калибровка': ('#1a73e8', '-'),
+             'c4dynamics': ('#188038', '--')}
 
     for ax, key, ylabel, title in (
             (axes[0], 'H', 'Высота, ft', 'Высота'),
