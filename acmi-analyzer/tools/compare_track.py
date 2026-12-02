@@ -59,6 +59,7 @@ def main():
     ap.add_argument('--thrust', type=float, default=None, help='тяга march, Н')
     ap.add_argument('--loft-factor', type=float, default=None, help='множитель лофта (DCS loft_factor)')
     ap.add_argument('--loft-op-time', type=float, default=None, help='время работы лофта, с (DCS op_time)')
+    ap.add_argument('--theta0', type=float, default=None, help='начальный угол тангажа, град')
     ap.add_argument('--h0', type=float, default=None, help='начальная высота, м (по умолчанию из CASE)')
     ap.add_argument('--v0', type=float, default=None, help='начальная скорость, м/с')
     ap.add_argument('--tgt-range', type=float, default=None, help='начальная дальность до цели, м')
@@ -67,10 +68,11 @@ def main():
     args = ap.parse_args()
 
     case = dict(CASE)
-    for key in ('H0', 'V0', 'tgt_range', 'tgt_H', 'tgt_vx'):
-        value = getattr(args, key.lower())
-        if value is not None:
-            case[key] = value
+    overrides = {
+        'H0': args.h0, 'V0': args.v0, 'theta0_deg': args.theta0,
+        'tgt_range': args.tgt_range, 'tgt_H': args.tgt_h, 'tgt_vx': args.tgt_vx,
+    }
+    case.update({k: v for k, v in overrides.items() if v is not None})
 
     # Все переопределения передаём в run_simulation: он применяет их ПОСЛЕ load().
     log = simulate.run_simulation(t_max=150.0, dt=0.02, out_csv=args.out_csv,
