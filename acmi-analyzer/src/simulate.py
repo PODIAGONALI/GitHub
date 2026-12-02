@@ -19,7 +19,10 @@ def run_simulation(H0=10000.0, V0=400.0, theta0_deg=0.0,
                    tgt_range=30000.0, tgt_H=8000.0,
                    tgt_vx=-300.0, tgt_vz=0.0,
                    t_max=120.0, dt=0.01,
-                   out_csv='sim_trajectory.csv'):
+                   out_csv='sim_trajectory.csv',
+                   s_lift=None, m_delta=None,
+                   ka_scale=None, kd_scale=None, cd_scale=None,
+                   thrust_n=None):
     """Запустить 6-DOF симуляцию.
 
     H0: начальная высота ракеты (м)
@@ -36,6 +39,22 @@ def run_simulation(H0=10000.0, V0=400.0, theta0_deg=0.0,
     autopilot.load()
     propulsion.load()
     aero.load()
+
+    # --- переопределения калибровки, строго ПОСЛЕ load() ---
+    # Иначе load() перечитывает config.json и затирает правки.
+    if s_lift is not None:
+        dynamics._cfg['geometry']['S_FORCE_m2'] = s_lift
+    if m_delta is not None:
+        dynamics._cfg['aero']['Mya'] = [[0.0, -m_delta], [5.0, -m_delta]]
+    autopilot.KA_SCALE = autopilot.KA_SCALE_DEFAULT if ka_scale is None else ka_scale
+    if kd_scale is None:
+        kd_scale = autopilot.KD_SCALE_DEFAULT if ka_scale is None else ka_scale
+    autopilot.KD_SCALE = kd_scale
+    if cd_scale is not None:
+        for pair in aero._cfg['aero']['Cx0']:
+            pair[1] *= cd_scale
+    if thrust_n is not None:
+        propulsion._cfg['propulsion']['thrust_avg_N'] = thrust_n
 
     theta0 = math.radians(theta0_deg)
 

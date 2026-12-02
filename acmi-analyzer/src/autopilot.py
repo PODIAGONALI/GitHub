@@ -12,8 +12,10 @@ try: load()
 except FileNotFoundError: pass
 
 G = 9.80665
-KA_SCALE = 0.01
-KD_SCALE = 0.01
+KA_SCALE_DEFAULT = 0.01
+KD_SCALE_DEFAULT = 0.01
+KA_SCALE = KA_SCALE_DEFAULT
+KD_SCALE = KD_SCALE_DEFAULT
 KNAV_SCALE = 1.0
 
 def _cross(a, b):
@@ -72,11 +74,11 @@ def guidance(state, target_pos, target_vel, t_flight):
     loft_a = 0.0
     loft_off = _cfg['guidance']['loft_off_range_m']
     r_max = _cfg['limits']['Range_max_m']
-    if r_mag > loft_off and t_flight < 90:
+    if r_mag > loft_off:
         lf = _cfg['guidance']['loft_factor']
         rf = max(0.0, min(1.0, (r_mag - loft_off) / (r_max - loft_off)))
-        tf = 1.0 if t_flight < 60 else max(0.0, 1.0 - (t_flight - 60)/30)
-        loft_a = lf * G * rf * tf
+        # Убрали ограничение по времени (tf), чтобы ракета могла лофтить на 150+ км
+        loft_a = lf * G * rf
     a_enu = (a_pn[0], a_pn[1], a_pn[2] + loft_a)
     gl = _cfg['guidance']['gload_limit'] * G
     am = math.sqrt(a_enu[0]**2 + a_enu[1]**2 + a_enu[2]**2)
@@ -96,7 +98,7 @@ def control(state, a_cmd_body):
     _, _, rho, a_s = propulsion.atmosphere(state[2])
     M = V / a_s
     q_bar = 0.5 * rho * V * V
-    S_f = dynamics.S_FORCE_M2
+    S_f = dynamics.s_force_m2()
     L_ref = _cfg['geometry']['L_ref_m']
     m = state[12]
     Cya = aero.Cya(M)

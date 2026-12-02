@@ -3,12 +3,21 @@ import math, json
 import aero, propulsion
 
 _cfg = None
+S_FORCE_M2 = 0.5   # площадь для L/Y; значение по умолчанию, пока конфиг не загружен
 
 def load(path='config.json'):
-    global _cfg
+    global _cfg, S_FORCE_M2
     with open(path) as f:
         _cfg = json.load(f)
+    S_FORCE_M2 = _cfg['geometry']['S_FORCE_m2']
     return _cfg
+
+def s_force_m2():
+    """Площадь для подъёмной/боковой силы из текущего конфига.
+
+    Читается на каждом вызове, чтобы калибровка (правка _cfg на ходу) работала.
+    """
+    return _cfg['geometry']['S_FORCE_m2'] if _cfg else S_FORCE_M2
 
 try:
     load()

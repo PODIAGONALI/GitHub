@@ -5,12 +5,21 @@
 Исходник — Google Colab `ACMI_Analyzer.ipynb` (`file_id: 1h5qhYNDu6y6OLEPek6OeppJ9Rjm8lg3Q`).
 Ноутбук сохранён здесь целиком, вместе с выводами ячеек; модули из ячеек `%%writefile` вынесены в `src/`.
 
+> **Актуальное состояние:** см. [`HANDOFF.md`](HANDOFF.md) — что восстановлено,
+> параметры последней калибровки, результаты и следующие шаги. Разделы ниже —
+> история восстановления ноутбука и могут отставать от текущего кода.
+
 ## Структура
 
 ```
 acmi-analyzer/
 ├── ACMI_Analyzer.ipynb    # исходный ноутбук (с выводами прогонов)
+├── HANDOFF.md             # актуальное состояние: результаты, параметры, планы
 ├── config.example.json    # шаблон config.json со всеми нужными ключами (значения null)
+├── tools/
+│   ├── build_config.py    # config.json из Lua-датамайна (Quaggles)
+│   ├── extract_track.py   # трек ракеты из ACMI → CSV
+│   └── compare_track.py   # прогон модели и сравнение с реальным треком
 └── src/
     ├── aero.py            # аэродинамика: интерполяция таблиц Cx0/Cya/Cza/Mya/Myw
     ├── propulsion.py      # атмосфера, Мах, масса, тяга
@@ -18,7 +27,7 @@ acmi-analyzer/
     ├── autopilot.py       # наведение (PN + loft) и контур управления
     ├── integrator.py      # RK4
     ├── simulate.py        # главный сценарий, пишет CSV траектории
-    └── calibrate.py       # калибровка (Nelder-Mead, 4 параметра)
+    └── calibrate.py       # калибровка (Nelder-Mead; сейчас 5 параметров)
 ```
 
 ## Пайплайн
