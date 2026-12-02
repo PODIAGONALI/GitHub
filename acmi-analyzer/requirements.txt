@@ -1,0 +1,5 @@
+gdown>=5.0
+numpy
+pandas
+scipy
+matplotlib

@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# acmi-analyzer: исходные данные и артефакты прогонов
+acmi-analyzer/data.zip
+*.acmi
+Tacview-*.txt
+acmi-analyzer/**/launches_*.csv
+acmi-analyzer/**/sim_*.csv
+acmi-analyzer/**/track_*.csv
+acmi-analyzer/**/*.png
