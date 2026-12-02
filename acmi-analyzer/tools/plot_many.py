@@ -43,9 +43,9 @@ def track_xy(tr):
     return t, z, v, np.cumsum(vh * dt)
 
 
-def run_slug(case, t_end, params, engine='c4d'):
+def run_slug(case, t_end, params, engine='c4d', scratch='.'):
     S_lift, M_delta, KA, Cd_scale, Thrust, Loft = params
-    out_csv = f'/tmp/opencode/plot_many_{time.time()}.csv'
+    out_csv = str(Path(scratch) / f'plot_many_{time.time()}.csv')
     f = io.StringIO()
     with redirect_stdout(f):
         simulate.run_simulation(
@@ -58,7 +58,9 @@ def run_slug(case, t_end, params, engine='c4d'):
             ka_scale=KA, kd_scale=KA, cd_scale=Cd_scale,
             thrust_n=Thrust, loft_factor=Loft,
             stop_on_hit=False, engine=engine)
-    return pd.read_csv(out_csv)
+    df = pd.read_csv(out_csv)
+    Path(out_csv).unlink(missing_ok=True)
+    return df
 
 
 def main():
@@ -88,7 +90,8 @@ def main():
         meta = cases[slug]['meta']
         tr = pd.read_csv(args.scan_dir / 'tracks' / f'{slug}.csv')
         t, z, v, x = track_xy(tr)
-        sim = run_slug(case, t[-1], args.params)
+        sim = run_slug(case, t[-1], args.params,
+                       scratch=str(Path(args.out).resolve().parent))
         zi = np.interp(t, sim['t'], sim['z'])
         vi = np.interp(t, sim['t'], sim['V'])
         xi = np.interp(t, sim['t'], sim['x'], left=0.0)

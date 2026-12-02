@@ -32,6 +32,7 @@ from scipy.optimize import minimize
 import simulate
 
 JOBS = []          # [(slug, case, track_path), ...]
+SCRATCH = ''      # каталог для временных CSV симуляций (уст. в main до Pool)
 
 
 def launch_cost(job, params):
@@ -54,6 +55,7 @@ def launch_cost(job, params):
     if len(idx) < 2:
         idx = np.arange(0, len(t), max(1, len(t) // 20))
 
+    out_csv = str(Path(SCRATCH) / f'calib_many_{os.getpid()}.csv')
     f = io.StringIO()
     with redirect_stdout(f):
         simulate.run_simulation(
@@ -61,13 +63,13 @@ def launch_cost(job, params):
             tgt_range=case['tgt_range'], tgt_H=case['tgt_H'],
             tgt_vx=case['tgt_vx'], tgt_vz=case.get('tgt_vz', 0.0),
             t_max=float(t[-1]) + 2.0, dt=0.02,
-            out_csv=f'/tmp/opencode/calib_many_{os.getpid()}.csv',
+            out_csv=out_csv,
             s_lift=S_lift, m_delta=M_delta,
             ka_scale=KA, kd_scale=KA, cd_scale=Cd_scale,
             thrust_n=Thrust, loft_factor=Loft,
             stop_on_hit=False)
 
-    sim = pd.read_csv(f'/tmp/opencode/calib_many_{os.getpid()}.csv')
+    sim = pd.read_csv(out_csv)
     zi = np.interp(t[idx], sim['t'], sim['z'],
                    left=sim['z'].iloc[0], right=sim['z'].iloc[-1])
     vi = np.interp(t[idx], sim['t'], sim['V'],
@@ -108,13 +110,14 @@ def main():
                     help='стартовые 6 параметров')
     args = ap.parse_args()
 
-    global JOBS
+    global JOBS, SCRATCH
     with open(args.scan_dir / 'cases.json') as f:
         cases = json.load(f)
     slugs = args.only if args.only else sorted(cases)
     JOBS = [(s, cases[s]['case'], args.scan_dir / 'tracks' / f'{s}.csv')
             for s in slugs
             if (args.scan_dir / 'tracks' / f'{s}.csv').exists()]
+    SCRATCH = str(args.scan_dir)
     print(f'пусков в калибровке: {len(JOBS)}')
 
     x0 = args.start or [0.515, 1.687, 0.137, 0.548, 21985.0, 3.635]

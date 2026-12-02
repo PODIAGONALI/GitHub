@@ -12,3 +12,6 @@ acmi-analyzer/**/sim_*.csv
 acmi-analyzer/**/track_*.csv
 acmi-analyzer/src/config.json
 acmi-analyzer/**/*.png
+
+# acmi-analyzer: рабочие данные и артефакты (архив матчей, скан, калибровки)
+acmi-analyzer/data/

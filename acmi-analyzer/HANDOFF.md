@@ -16,7 +16,7 @@
 | Что | Где |
 |---|---|
 | Тест-кейс (ACMI, пуск по неманеврирующей цели) | https://drive.google.com/file/d/10VKnnWEZB5qT1RAT3egG8FZEAYN1wJn9/view — zip `Tacview-20231114-223326-DCS.zip`, внутри `Tacview-20231114-223326-DCS.txt.acmi` |
-| Большой архив матчей (263 МБ, 105 файлов .acmi) | https://drive.google.com/file/d/1DCM7lc9s9XsGo1P727L7rzqG_pPqcuSy/view — распакован в `/tmp/opencode/matches/` (очищается при перезапуске) |
+| Большой архив матчей (263 МБ, 105 файлов .acmi) | https://drive.google.com/file/d/1DCM7lc9s9XsGo1P727L7rzqG_pPqcuSy/view — распакован в `acmi-analyzer/data/matches/` (data/ в gitignore; **не держать артефакты в /tmp — вытирается при рестарте**, уже дважды теряли скан) |
 | Параметры AIM-120C (Quaggles) | https://github.com/Quaggles/dcs-lua-datamine/blob/master/_G/weapons_table/weapons/missiles/AIM_120C.lua |
 | Исходный Colab | `file_id: 1h5qhYNDu6y6OLEPek6OeppJ9Rjm8lg3Q` |
 
@@ -255,6 +255,10 @@ AIM-120**. Отбор по критериям пользователя:
   исчезает в течение 3 с после ракеты);
 - дальность до цели в момент пуска **>= 18 миль** (29.0 км; без указания
   единицы у пользователя всегда мили — см. AGENTS.md).
+
+Рабочие данные скана: `acmi-analyzer/data/scan_all/` (`launches.csv` — все
+1 415 пусков с метриками, `tracks/*.csv` + `cases.json` — для калибровки,
+`selected_18mi.csv`, `slugs_18mi.txt` — отбор).
 
 Итог: **26 пусков** в 24 матчах, дальности 19.5–87.8 mi (один дубль убран:
 матч «Storks vs ZERO R1» записан дважды, обычная и SATAC-версии). Цели:
