@@ -1,14 +1,22 @@
-"""Главный скрипт 6-DOF симуляции AIM-120C.
+"""Точка входа 6-DOF симуляции AIM-120C.
+
+Основной движок — c4dynamics (`c4d_model.py`): уравнения движения и производная
+состояния из библиотеки, физика (аэродинамика, тяга, наведение) — наша.
+Классический движок (наши уравнения + наш RK4) сохранён в `simulate_classic.py`
+и доступен через `engine='classic'`. Обе реализации сходятся в пределах десятков
+метров на участке до 130 с (см. HANDOFF).
+
+Публичная функция — `run_simulation(...)`, её зовут calibrate.py,
+tools/compare_track.py и tools/plot_models.py. Калибровочные параметры
+(s_lift, m_delta, ...) применяются ПОСЛЕ load() — см. apply_overrides.
 
 Использование:
-    python simulate.py                  # дефолтные условия
-    python simulate.py H=10000 V=400 R=30000   # параметры через CLI
+    python simulate.py                  # дефолтные условия, движок c4d
+    python simulate.py H=10000 V=400 R=30000
+    python simulate.py engine=classic   # старый движок
 """
 import sys
-import math
-import time
-import csv
-import integrator
+
 import dynamics
 import autopilot
 import propulsion
@@ -21,7 +29,7 @@ def apply_overrides(s_lift=None, m_delta=None, ka_scale=None, kd_scale=None,
     """Применить калибровочные параметры к загруженному конфигу.
 
     Вызывать строго ПОСЛЕ load(): load() перечитывает config.json и затирает
-    правки. Используется и основной моделью, и альтернативной (c4d_model.py).
+    правки. Используется обоими движками.
     """
     if s_lift is not None:
         dynamics._cfg['geometry']['S_FORCE_m2'] = s_lift
@@ -50,132 +58,54 @@ def run_simulation(H0=10000.0, V0=400.0, theta0_deg=0.0,
                    s_lift=None, m_delta=None,
                    ka_scale=None, kd_scale=None, cd_scale=None,
                    thrust_n=None, loft_factor=None, loft_op_time=None,
-                   stop_on_hit=True):
+                   stop_on_hit=True, engine='c4d'):
     """Запустить 6-DOF симуляцию.
 
-    H0: начальная высота ракеты (м)
-    V0: начальная скорость (м/с)
-    theta0_deg: начальный угол тангажа ракеты (град), 0 = горизонт
-    tgt_range: начальная горизонтальная дальность до цели (м), цель впереди по X
-    tgt_H: высота цели (м)
-    tgt_vx: скорость цели по X (м/с), отрицательная — на нас
-    tgt_vz: вертикальная скорость цели (м/с)
-    t_max: максимальное время симуляции (с)
-    dt: шаг интегратора (с)
-    stop_on_hit: останавливать ли расчёт при промахе < 100 м
+    Аргументы те же, что и раньше; `engine`:
+      - 'c4d' (по умолчанию) — уравнения c4dynamics (`c4d_model.run`);
+      - 'classic'            — наш движок (`simulate_classic.run_simulation`).
+
+    Возвращает лог: список dict с ключами t, x, y, z, V, Mach, alpha_deg,
+    miss_dist, event — формат одинаков для обоих движков.
     """
-    dynamics.load()
-    autopilot.load()
-    propulsion.load()
-    aero.load()
+    if engine == 'classic':
+        import simulate_classic
+        return simulate_classic.run_simulation(
+            H0=H0, V0=V0, theta0_deg=theta0_deg,
+            tgt_range=tgt_range, tgt_H=tgt_H,
+            tgt_vx=tgt_vx, tgt_vz=tgt_vz,
+            t_max=t_max, dt=dt, out_csv=out_csv,
+            s_lift=s_lift, m_delta=m_delta,
+            ka_scale=ka_scale, kd_scale=kd_scale, cd_scale=cd_scale,
+            thrust_n=thrust_n, loft_factor=loft_factor,
+            loft_op_time=loft_op_time, stop_on_hit=stop_on_hit)
 
-    apply_overrides(s_lift, m_delta, ka_scale, kd_scale, cd_scale,
-                    thrust_n, loft_factor, loft_op_time)
+    if engine == 'c4d':
+        import c4d_model
+        return c4d_model.run(
+            s_lift=s_lift, m_delta=m_delta,
+            ka_scale=ka_scale, kd_scale=kd_scale, cd_scale=cd_scale,
+            thrust_n=thrust_n, loft_factor=loft_factor,
+            loft_op_time=loft_op_time,
+            dt=dt, t_max=t_max, stop_on_hit=stop_on_hit,
+            case=dict(H0=H0, V0=V0, theta0_deg=theta0_deg,
+                      tgt_range=tgt_range, tgt_H=tgt_H,
+                      tgt_vx=tgt_vx, tgt_vz=tgt_vz),
+            out_csv=out_csv)
 
-    theta0 = math.radians(theta0_deg)
-
-    # Состояние: [x, y, z, u, v, w, phi, theta, psi, p, q, r, m]
-    state = [0.0, 0.0, H0,
-             V0*math.cos(theta0), 0.0, -V0*math.sin(theta0),  # w вниз положительно
-             0.0, theta0, 0.0,
-             0.0, 0.0, 0.0,
-             161.48]
-
-    # Цель
-    target_pos = (tgt_range, 0.0, tgt_H)
-    target_vel = (tgt_vx, 0.0, tgt_vz)
-
-    # Рули
-    actuator = autopilot.Actuator()
-
-    # Лог
-    log = []
-    t = 0.0
-    t0_wall = time.time()
-
-    while t < t_max:
-        # 1. Guidance
-        a_cmd = autopilot.guidance(state, target_pos, target_vel, t)
-        # 2. Control
-        ctrl_cmd = autopilot.control(state, a_cmd)
-        # 3. Actuator
-        ctrl = actuator.step(ctrl_cmd, dt)
-        # 4. Dynamics + RK4
-        state = integrator.rk4_step(t, state, ctrl, dt)
-
-        # 5. Проверка на землю / цель
-        if state[2] < 0:
-            state[2] = 0
-            break
-
-        # Вектор цель — ракета
-        dx = target_pos[0] - state[0]
-        dy = target_pos[1] - state[1]
-        dz = target_pos[2] - state[2]
-        miss_dist = math.sqrt(dx*dx + dy*dy + dz*dz)
-
-        if stop_on_hit and miss_dist < 100:
-            log.append({
-                't': round(t, 2), 'x': state[0], 'y': state[1], 'z': state[2],
-                'V': dynamics.get_speed(state),
-                'Mach': dynamics.get_mach(state),
-                'alpha_deg': math.degrees(dynamics.get_alpha(state)),
-                'miss_dist': miss_dist,
-                'event': 'HIT'
-            })
-            break
-
-        # Лог каждые 0.5 с
-        if int(t / 0.5) > len(log) - 1:
-            log.append({
-                't': round(t, 2), 'x': state[0], 'y': state[1], 'z': state[2],
-                'V': dynamics.get_speed(state),
-                'Mach': dynamics.get_mach(state),
-                'alpha_deg': math.degrees(dynamics.get_alpha(state)),
-                'miss_dist': miss_dist,
-                'event': ''
-            })
-
-        # Обновляем цель
-        target_pos = (target_pos[0] + target_vel[0]*dt,
-                      target_pos[1] + target_vel[1]*dt,
-                      target_pos[2] + target_vel[2]*dt)
-
-        t += dt
-
-    # Финальная запись
-    dx = target_pos[0] - state[0]
-    dy = target_pos[1] - state[1]
-    dz = target_pos[2] - state[2]
-    final_miss = math.sqrt(dx*dx + dy*dy + dz*dz)
-
-    # Сохранение
-    with open(out_csv, 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=list(log[0].keys()))
-        w.writeheader()
-        w.writerows(log)
-
-    wall = time.time() - t0_wall
-    print(f"=== Симуляция завершена за {wall:.2f} с ===")
-    print(f"  Симуляционное время: {t:.1f} с")
-    print(f"  Финальная позиция: x={state[0]:.0f}, H={state[2]:.0f} м")
-    print(f"  Финальная скорость: V={dynamics.get_speed(state):.0f} м/с, Mach={dynamics.get_mach(state):.2f}")
-    print(f"  Финальный промах: {final_miss:.0f} м")
-    print(f"  Топливо: {state[12]:.1f} кг / {propulsion._cfg['mass']['total_kg']} кг")
-    print(f"  Максимальная высота: {max(p['z'] for p in log):.0f} м")
-    print(f"  CSV сохранён: {out_csv}")
-
-    return log
+    raise ValueError(f'неизвестный движок: {engine!r} (ожидается c4d или classic)')
 
 
 if __name__ == '__main__':
     # Парсинг CLI
     args = {'H0': 10000.0, 'V0': 400.0, 'theta0_deg': 0.0,
             'tgt_range': 30000.0, 'tgt_H': 8000.0,
-            'tgt_vx': -300.0, 'tgt_vz': 0.0}
+            'tgt_vx': -300.0, 'tgt_vz': 0.0, 'engine': 'c4d'}
     for arg in sys.argv[1:]:
         if '=' in arg:
             k, v = arg.split('=')
-            if k in args:
+            if k == 'engine':
+                args['engine'] = v
+            elif k in args:
                 args[k] = float(v)
     run_simulation(**args)

@@ -65,6 +65,8 @@ def main():
     ap.add_argument('--tgt-range', type=float, default=None, help='начальная дальность до цели, м')
     ap.add_argument('--tgt-h', type=float, default=None, help='высота цели, м')
     ap.add_argument('--tgt-vx', type=float, default=None, help='скорость цели по X, м/с')
+    ap.add_argument('--engine', default='c4d', choices=['c4d', 'classic'],
+                    help='движок: c4d (c4dynamics, основной) или classic (наш)')
     args = ap.parse_args()
 
     case = dict(CASE)
@@ -80,7 +82,8 @@ def main():
                                   ka_scale=args.ka_scale, cd_scale=args.cd_scale,
                                   thrust_n=args.thrust,
                                   loft_factor=args.loft_factor,
-                                  loft_op_time=args.loft_op_time, **case)
+                                  loft_op_time=args.loft_op_time,
+                                  engine=args.engine, **case)
 
     sim = pd.DataFrame(log)
     real = real_distance(pd.read_csv(args.real), args.smooth)
