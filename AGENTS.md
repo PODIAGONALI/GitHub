@@ -14,6 +14,8 @@ README или ноутбуком, верь HANDOFF (и обнови его, ес
 
 ## Правила
 
+- Эталон — **DCS**, а не реальная физика. Если поведение расходится с реальной
+  ракетой, но совпадает с DCS-треком, прав DCS.
 - Python — `/workspaces/GitHub/.venv/bin/python` (pandas, numpy, scipy, matplotlib).
 - Не коммить данные и артефакты: `.acmi`, `data.zip`, `*.csv`, `*.png`
   (см. `.gitignore`).

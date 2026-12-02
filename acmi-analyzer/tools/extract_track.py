@@ -25,7 +25,9 @@ def read_acmi_text(path: Path) -> str:
     return path.read_text(encoding='utf-8-sig', errors='replace')
 
 
-def find_missile_id(lines, name='AIM_120C'):
+def find_missile_id(lines, name='AIM_120C', obj_id=None):
+    if obj_id is not None:
+        return str(obj_id)
     for line in lines:
         if f'Name={name}' in line or f'Name={name.replace("_", "-")}' in line:
             m = re.match(r'^(\d+),', line)
@@ -55,9 +57,10 @@ def _velocity_window(df: pd.DataFrame, k: int) -> pd.Series:
     return pd.Series(out, index=df.index)
 
 
-def extract(path: Path, out: Path, name: str = 'AIM_120C', smooth: bool = True) -> pd.DataFrame:
+def extract(path: Path, out: Path, name: str = 'AIM_120C', smooth: bool = True,
+            obj_id: str | None = None) -> pd.DataFrame:
     lines = read_acmi_text(path).splitlines()
-    missile_id = find_missile_id(lines, name)
+    missile_id = find_missile_id(lines, name, obj_id)
     if not missile_id:
         raise SystemExit(f'ракета {name} не найдена в {path}')
 
@@ -127,6 +130,7 @@ if __name__ == '__main__':
     ap.add_argument('acmi', type=Path)
     ap.add_argument('-o', '--out', type=Path, default=Path('track_301.csv'))
     ap.add_argument('-n', '--name', default='AIM_120C')
+    ap.add_argument('--id', default=None, help='ID объекта в ACMI (например, 401); иначе первая ракета с --name')
     ap.add_argument('--no-smooth', action='store_true', help='не сглаживать скорость (как в ноутбуке)')
     args = ap.parse_args()
-    extract(args.acmi, args.out, args.name, smooth=not args.no_smooth)
+    extract(args.acmi, args.out, args.name, smooth=not args.no_smooth, obj_id=args.id)

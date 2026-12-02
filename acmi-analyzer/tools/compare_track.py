@@ -17,6 +17,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'src'))
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 import aero
@@ -56,13 +57,28 @@ def main():
     ap.add_argument('--cd-scale', type=float, default=None, help='множитель Cx0')
     ap.add_argument('--m-delta', type=float, default=None, help='M_delta: Mya(M) = -M_delta на 0..5')
     ap.add_argument('--thrust', type=float, default=None, help='тяга march, Н')
+    ap.add_argument('--loft-factor', type=float, default=None, help='множитель лофта (DCS loft_factor)')
+    ap.add_argument('--loft-op-time', type=float, default=None, help='время работы лофта, с (DCS op_time)')
+    ap.add_argument('--h0', type=float, default=None, help='начальная высота, м (по умолчанию из CASE)')
+    ap.add_argument('--v0', type=float, default=None, help='начальная скорость, м/с')
+    ap.add_argument('--tgt-range', type=float, default=None, help='начальная дальность до цели, м')
+    ap.add_argument('--tgt-h', type=float, default=None, help='высота цели, м')
+    ap.add_argument('--tgt-vx', type=float, default=None, help='скорость цели по X, м/с')
     args = ap.parse_args()
+
+    case = dict(CASE)
+    for key in ('H0', 'V0', 'tgt_range', 'tgt_H', 'tgt_vx'):
+        value = getattr(args, key.lower())
+        if value is not None:
+            case[key] = value
 
     # Все переопределения передаём в run_simulation: он применяет их ПОСЛЕ load().
     log = simulate.run_simulation(t_max=150.0, dt=0.02, out_csv=args.out_csv,
                                   s_lift=args.s_lift, m_delta=args.m_delta,
                                   ka_scale=args.ka_scale, cd_scale=args.cd_scale,
-                                  thrust_n=args.thrust, **CASE)
+                                  thrust_n=args.thrust,
+                                  loft_factor=args.loft_factor,
+                                  loft_op_time=args.loft_op_time, **case)
 
     sim = pd.DataFrame(log)
     real = real_distance(pd.read_csv(args.real), args.smooth)
@@ -80,6 +96,14 @@ def main():
           f'модель {sim["z"].max():.0f} м (t={sim.loc[sim["z"].idxmax(), "t"]:.0f} с)')
     print(f'  макс. скорость: реал {real["speed"].max():.0f} м/с, модель {sim["V"].max():.0f} м/с')
     print(f'  дальность: реал {real["x_hor"].max():.0f} м, модель {sim["x"].max():.0f} м')
+
+    zi = np.interp(real['t'], sim['t'], sim['z'])
+    vi = np.interp(real['t'], sim['t'], sim['V'])
+    xi = np.interp(real['t'], sim['t'], sim['x'], left=0.0)
+    rmse = lambda a, b: float(np.sqrt(np.mean((a - b) ** 2)))
+    print(f'  RMSE: H {rmse(zi, real["alt"]):.0f} м, '
+          f'V {rmse(vi, real["speed"]):.0f} м/с, '
+          f'X {rmse(xi, real["x_hor"]):.0f} м')
 
     if args.plot:
         fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16, 4.5))

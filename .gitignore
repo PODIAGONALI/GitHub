@@ -10,4 +10,5 @@ Tacview-*.txt
 acmi-analyzer/**/launches_*.csv
 acmi-analyzer/**/sim_*.csv
 acmi-analyzer/**/track_*.csv
+acmi-analyzer/src/config.json
 acmi-analyzer/**/*.png

@@ -22,7 +22,8 @@ def run_simulation(H0=10000.0, V0=400.0, theta0_deg=0.0,
                    out_csv='sim_trajectory.csv',
                    s_lift=None, m_delta=None,
                    ka_scale=None, kd_scale=None, cd_scale=None,
-                   thrust_n=None):
+                   thrust_n=None, loft_factor=None, loft_op_time=None,
+                   stop_on_hit=True):
     """Запустить 6-DOF симуляцию.
 
     H0: начальная высота ракеты (м)
@@ -34,6 +35,7 @@ def run_simulation(H0=10000.0, V0=400.0, theta0_deg=0.0,
     tgt_vz: вертикальная скорость цели (м/с)
     t_max: максимальное время симуляции (с)
     dt: шаг интегратора (с)
+    stop_on_hit: останавливать ли расчёт при промахе < 100 м
     """
     dynamics.load()
     autopilot.load()
@@ -55,6 +57,10 @@ def run_simulation(H0=10000.0, V0=400.0, theta0_deg=0.0,
             pair[1] *= cd_scale
     if thrust_n is not None:
         propulsion._cfg['propulsion']['thrust_avg_N'] = thrust_n
+    if loft_factor is not None:
+        autopilot._cfg['guidance']['loft_factor'] = loft_factor
+    if loft_op_time is not None:
+        autopilot._cfg['guidance']['op_time_s'] = loft_op_time
 
     theta0 = math.radians(theta0_deg)
 
@@ -98,7 +104,7 @@ def run_simulation(H0=10000.0, V0=400.0, theta0_deg=0.0,
         dz = target_pos[2] - state[2]
         miss_dist = math.sqrt(dx*dx + dy*dy + dz*dz)
 
-        if miss_dist < 100:
+        if stop_on_hit and miss_dist < 100:
             log.append({
                 't': round(t, 2), 'x': state[0], 'y': state[1], 'z': state[2],
                 'V': dynamics.get_speed(state),

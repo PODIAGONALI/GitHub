@@ -16,22 +16,42 @@ try:
 except FileNotFoundError:
     pass
 
+_ISA_LAYERS = (
+    (0.0, 288.15, 101325.0, -0.0065),
+    (11000.0, 216.65, 22632.06, 0.0),
+    (20000.0, 216.65, 5474.89, 0.001),
+    (32000.0, 228.65, 868.02, 0.0028),
+    (47000.0, 270.65, 110.91, 0.0),
+)
+_ISA_TOP_M = 47000.0
+
+
 def atmosphere(alt_m):
-    """Возвращает (T_K, p_Pa, rho_kg_m3, a_ms)."""
-    if alt_m < 0: alt_m = 0
-    if alt_m > 20000: alt_m = 20000
-    T0, p0, L, R, g = 288.15, 101325.0, 0.0065, 287.05, 9.80665
-    if alt_m <= 11000:
-        T = T0 - L * alt_m
-        p = p0 * (T / T0) ** (g / (L * R))
-    else:
-        T11 = T0 - L * 11000
-        p11 = p0 * (T11 / T0) ** (g / (L * R))
-        T = T11
-        p = p11 * math.exp(-g * (alt_m - 11000) / (R * T))
-    rho = p / (R * T)
-    a = math.sqrt(1.4 * R * T)
-    return T, p, rho, a
+    """Возвращает (T_K, p_Pa, rho_kg_m3, a_ms).
+
+    Стандартная атмосфера ISA до 47 км. Раньше здесь была обрезка на 20 км,
+    из-за которой модель выше 65 600 ft считала плотность как на 20 км —
+    для DCS-треков с апогеем ~93 000 ft это давало лишнее сопротивление.
+    """
+    if alt_m < 0:
+        alt_m = 0.0
+    h = min(alt_m, _ISA_TOP_M)
+    R, g = 287.05, 9.80665
+    for i, (h_base, T_base, p_base, lapse) in enumerate(_ISA_LAYERS):
+        h_top = _ISA_LAYERS[i + 1][0] if i + 1 < len(_ISA_LAYERS) else _ISA_TOP_M
+        if h <= h_top:
+            if lapse == 0.0:
+                T = T_base
+                p = p_base * math.exp(-g * (h - h_base) / (R * T_base))
+            else:
+                T = T_base + lapse * (h - h_base)
+                p = p_base * (T / T_base) ** (-g / (R * lapse))
+            rho = p / (R * T)
+            a = math.sqrt(1.4 * R * T)
+            return T, p, rho, a
+    T = _ISA_LAYERS[-1][1]
+    p = _ISA_LAYERS[-1][2]
+    return T, p, p / (R * T), math.sqrt(1.4 * R * T)
 
 def mach(velocity_ms, alt_m):
     _, _, _, a = atmosphere(alt_m)

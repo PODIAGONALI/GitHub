@@ -168,6 +168,7 @@ def build_config(lua: dict, mach_step: float = 0.2) -> dict:
             "PN_gain": float(client["PN_gain"]),
             "loft_factor": float(autopilot["loft_factor"]),
             "loft_off_range_m": float(autopilot["loft_off_range"]),
+            "op_time_s": float(autopilot.get("op_time", 100.0)),
             "gload_limit": float(autopilot["gload_limit"]),
         },
         "autopilot": {

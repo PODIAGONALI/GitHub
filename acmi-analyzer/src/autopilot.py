@@ -74,10 +74,11 @@ def guidance(state, target_pos, target_vel, t_flight):
     loft_a = 0.0
     loft_off = _cfg['guidance']['loft_off_range_m']
     r_max = _cfg['limits']['Range_max_m']
-    if r_mag > loft_off:
+    # DCS: autopilot.op_time = 100 s. После этого ракета уже не лофтит.
+    loft_op_time = _cfg['guidance'].get('op_time_s', 100.0)
+    if r_mag > loft_off and t_flight < loft_op_time:
         lf = _cfg['guidance']['loft_factor']
         rf = max(0.0, min(1.0, (r_mag - loft_off) / (r_max - loft_off)))
-        # Убрали ограничение по времени (tf), чтобы ракета могла лофтить на 150+ км
         loft_a = lf * G * rf
     a_enu = (a_pn[0], a_pn[1], a_pn[2] + loft_a)
     gl = _cfg['guidance']['gload_limit'] * G

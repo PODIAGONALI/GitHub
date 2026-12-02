@@ -40,6 +40,7 @@
     "PN_gain": null,
     "loft_factor": null,
     "loft_off_range_m": null,
+    "op_time_s": null,
     "gload_limit": null
   },
   "autopilot": {
