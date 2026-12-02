@@ -137,7 +137,9 @@ class Actuator:
             nv = cur + d
             if T1 > 0:
                 tau = T1 + T2
-                nv = cur + (nv - cur) * dt / tau
+                # точная дискретизация апериодического звена: при dt > tau
+                # линейная формула dt/tau давала перерегулирование и «дребезг»
+                nv = cur + (nv - cur) * (1.0 - math.exp(-dt / tau))
             nv = max(-md, min(md, nv))
             setattr(self, f'delta_{ax}', nv)
         return (self.delta_p, self.delta_q, self.delta_r)
